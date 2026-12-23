@@ -1,12 +1,13 @@
 # XFlyUpdater
 
-用 Go + Wails 写的 Windows 版本管理器原型。当前只管理 XFS 自有软件，托管对象为 XVoice。第三方 swift 不在范围内。
+用 Go + Wails 编写的 Windows 软件安装与维护管理器：可检查环境、从官方直链下载安装 XVoice，并对更新器安装的软件执行启动、更新检查、修复和卸载。当前只管理 XFS 自有软件，托管对象为 XVoice；第三方 swift 不在范围内。
 
 ## 交付内容
 
 | 路径 | 内容 |
 |---|---|
 | `release/XFlyUpdater-Setup-1.0.0.exe` | XFlyUpdater安装包。只安装管理器，不含 XVoice |
+| `release/XFlyUpdater-1.0.0.zip` | 完整交付包：正式安装包、Windows/Linux CLI、Bash 入口、使用说明和源码 |
 | `dist/XFlyUpdaterCLI.exe` | 独立控制台程序。双击打开黑窗口，按数字菜单操作 |
 | `dist/XFlyUpdaterCLI.sh` | Bash 启动入口。Git Bash 调用 `XFlyUpdaterCLI.exe`，Linux/WSL 调用 Linux 版 |
 | `dist/XFlyUpdaterCLI-linux-amd64` | Linux x86-64 控制台程序 |
@@ -34,7 +35,8 @@
 ### 卸载
 
 - 从“设置 → 应用”卸载，或运行安装目录中的 `Uninstall.exe`。卸载会删除 XFlyUpdater 的程序文件、桌面和开始菜单快捷方式、卸载登记、安装目录下的 WebView `data`，以及 `%LOCALAPPDATA%\XFlyUpdater` 里的配置、下载包缓存和运行数据。
-- 默认不删除 XVoice，也不删除 .NET Runtime。XVoice 是独立软件，选择已有安装时更不属于 XFlyUpdater；.NET 是系统共享运行库，可能还有其他软件使用。需要删除 XVoice 时请在确认不再使用后单独清理其安装目录。
+- 由 XFlyUpdater 下载安装的 XVoice 可以在更新器的下拉菜单中先选择「卸载」，需确认且要求进程已退出；只删除该程序目录并清除登记，个人录音等文档保留。手动选择“已有安装”的 XVoice 不归更新器所有，不提供该操作。
+- 直接卸载 XFlyUpdater 默认不删除 XVoice，也不删除 .NET Runtime。XVoice 是独立软件，已有安装更不属于 XFlyUpdater；.NET 是系统共享运行库，可能还有其他软件使用。保留的 XVoice 仍可独立使用。
 
 ### 演示模式
 
@@ -81,10 +83,11 @@ go test ./... -count=1
 
 测试覆盖：
 
-- 版本数值比较、全量打包、增量生成与应用；
-- 损坏增量回退全量、健康检查失败回滚、损坏的基线拒绝增量；
-- ZIP 路径穿越拒绝、启动进程跟踪；
+- 版本数值比较、全量打包、增量生成与应用、损坏增量回退全量、健康检查失败回滚、损坏基线拒绝增量；
+- ZIP 路径穿越拒绝、启动进程跟踪、Windows UAC 提权启动；
 - 真实模式的位置校验、首次跳过、稍后添加、文件缺失检测；
+- 官方直链下载的进度、断点、大小与 SHA-256 校验，安装归属、修复替换、失败保留旧版及卸载清理；
+- .NET Runtime 读取、版本兼容判断、缺失时阻止启动；
 - 服务端发布不可变、深校验、篡改检测、HTTP 查询建议、Range 下载。
 
 ## 代码结构
@@ -94,9 +97,9 @@ app.go, main.go, window_*.go       Wails 桌面适配、窗口
 frontend/dist/                     界面静态文件
 internal/updater/                  更新引擎、全量/增量算法
 internal/demo/                     合成演示源（仅 XVoice）
-internal/realcenter/               真实模式的 XVoice 位置与启动
+internal/realcenter/               真实模式的位置、归属、环境检查、启动、下载安装与修复/卸载
 internal/repository/               发布仓库、增量生成、校验、HTTP 服务
-cmd/xflyupdater-cli/                    交互式 CLI 和服务端命令
+cmd/xflyupdater-cli/               交互式 CLI 和服务端命令
 installer/                         NSIS 安装脚本 setup.nsi 和安装载荷
 release/                           安装包和安装说明
 dist/                              编译好的 CLI
@@ -106,7 +109,9 @@ scripts/                           构建脚本
 
 ## 已知限制
 
-- 客户端已接入 XVoice 首次下载安装，但尚无已安装版本的在线版本检查和自动更新驱动。
+- 客户端「更新」目前只对照本构建固定的官方 XVoice 版本 `3.8.17`：已是最新时只提示；若登记为更新器安装的旧版本，则下载校验并更新到该固定版本。尚未动态查询官网或 CLI 仓库的新版本，不会后台自动升级。
+- 服务端 CLI 可以发布、校验和通过 HTTP 提供全量/增量文件，但桌面客户端尚未接入这套仓库协议；在 CLI 发布新版本不会让已安装的 XFlyUpdater 自动出现更新提示。真实模式也没有使用增量补丁更新已安装的 XVoice。
 - 服务端只有只读查询/下载接口，没有账号、鉴权、TLS、限流和发布签名。默认监听 `127.0.0.1:8787`，不要直接暴露到公网。
 - 增量算法是文件级增量。单个大文件只改少量字节时仍会传输整个文件。
 - Linux CLI 已交叉编译，并检查了构建信息；本机没有 WSL 发行版，未在 Linux 上运行测试。
+- Windows 安装包和主程序未做代码签名；正式对外分发前应补充代码签名，避免 SmartScreen 警告。
