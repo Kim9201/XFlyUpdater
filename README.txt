@@ -27,6 +27,11 @@
 - 启动前检查运行环境：读取 `XVoice.runtimeconfig.json`，校验 x64 的 `.NET Runtime 8`（`Microsoft.NETCore.App 8.0.x`）。缺失时界面显示“缺少运行环境”警告、禁用启动并说明所需组件；「获取 .NET 8」打开微软官方下载页。安装运行时会自动重新检查，也可点击右上角重新扫描。XVoice.exe 需要管理员权限时通过标准 Windows UAC 提示启动。
 - 真实模式目前只接入首次“下载并安装”和已有安装的启动/改位置；已安装版本的在线版本检查、自动更新尚未接入。不会在后台修改已安装的 XVoice。
 
+### 卸载
+
+- 从“设置 → 应用”卸载，或运行安装目录中的 `Uninstall.exe`。卸载会删除 XFlyUpdater 的程序文件、桌面和开始菜单快捷方式、卸载登记、安装目录下的 WebView `data`，以及 `%LOCALAPPDATA%\XFlyUpdater` 里的配置、下载包缓存和运行数据。
+- 默认不删除 XVoice，也不删除 .NET Runtime。XVoice 是独立软件，选择已有安装时更不属于 XFlyUpdater；.NET 是系统共享运行库，可能还有其他软件使用。需要删除 XVoice 时请在确认不再使用后单独清理其安装目录。
+
 ### 演示模式
 
 源码直接运行时是合成演示模式，数据在 exe 同级的 `data` 目录。演示载荷只有 XVoice，用于验证文件级增量更新、全量兜底、校验失败回滚和启动。

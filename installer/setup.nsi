@@ -82,9 +82,14 @@ Section "Uninstall"
   Delete "$INSTDIR\${APP_EXE}"
   Delete "$INSTDIR\xflyupdater.mode"
   Delete "$INSTDIR\Uninstall.exe"
+  ; Wails/WebView2 runtime data created next to the installed executable.
+  RMDir /r "$INSTDIR\data"
   RMDir "$INSTDIR"
 
+  ; Configuration, downloaded official archives and other updater-owned data.
   RMDir /r "$LOCALAPPDATA\XFlyUpdater"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\XFlyUpdater"
   DeleteRegKey HKCU "Software\XFlyUpdater"
+  ; Intentionally do not remove D:\XVoice or the shared .NET runtime.
+  ; XVoice is a separately managed product; removing the updater keeps it usable.
 SectionEnd
