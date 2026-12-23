@@ -1,0 +1,21 @@
+# Generated executables and archives
+/build/bin/
+/dist/
+/release/*.exe
+/release/*.zip
+/installer/payload/
+
+# Runtime data, caches, and temporary packaging/extraction folders
+**/data/
+.release-staging/
+.submit-staging/
+.zip-check/
+.ui-check/
+*.part
+*.tmp
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

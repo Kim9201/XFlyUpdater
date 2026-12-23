@@ -1,0 +1,102 @@
+# XFlyUpdater
+
+用 Go + Wails 写的 Windows 版本管理器原型。当前只管理 XFS 自有软件，托管对象为 XVoice。第三方 swift 不在范围内。
+
+## 交付内容
+
+| 路径 | 内容 |
+|---|---|
+| `release/XFlyUpdater-Setup-1.0.0.exe` | XFlyUpdater安装包。只安装管理器，不含 XVoice |
+| `dist/XFlyUpdaterCLI.exe` | 独立控制台程序。双击打开黑窗口，按数字菜单操作 |
+| `dist/XFlyUpdaterCLI.sh` | Bash 启动入口。Git Bash 调用 `XFlyUpdaterCLI.exe`，Linux/WSL 调用 Linux 版 |
+| `dist/XFlyUpdaterCLI-linux-amd64` | Linux x86-64 控制台程序 |
+| `docs/XFlyUpdaterCLI.md` | 发布仓库和 HTTP API 说明 |
+
+## 桌面端
+
+### 真实模式
+
+安装包运行后，程序以真实模式启动，配置保存在 `%LOCALAPPDATA%\XFlyUpdater\config.json`。
+
+- 第一次启动显示 XVoice 位置设置。找不到可以稍后设置。
+- 可以选择任意目录，目录中必须有 `XVoice.exe`。版本优先从目录名读取，读不到时读取 exe 的版本资源。
+- 保存的位置每次启动都会重新校验。文件不存在时显示“未找到”。
+- 未安装或未定位 XVoice 时提供“下载安装”和“选择已有安装”。下载安装会先要求选择一个空文件夹（可新建）；已有安装则直接选择目录。
+- “下载安装”使用 XVoice 官网发布的 3.8.17 绿色版直链，固定校验大小 63,650,850 字节和 SHA-256。界面显示已下载字节、总量和百分比；未完成的 `.part` 支持 Range 续传。下载后校验 SHA-256，解压到目标目录旁的临时目录，确认 `XVoice.exe` 和版本后再切换到目标文件夹并保存位置。缓存位于 `%LOCALAPPDATA%\XFlyUpdater\downloads`。
+- 可以启动当前已定位的 XVoice，并跟踪进程是否退出。
+- 真实模式目前只接入首次“下载并安装”和已有安装的启动/改位置；已安装版本的在线版本检查、自动更新尚未接入。不会在后台修改已安装的 XVoice。
+
+### 演示模式
+
+源码直接运行时是合成演示模式，数据在 exe 同级的 `data` 目录。演示载荷只有 XVoice，用于验证文件级增量更新、全量兜底、校验失败回滚和启动。
+
+演示的 3.8.16 → 3.8.17：增量约 186 KB，全量约 4.67 MB。这里的版本和文件都是合成数据，不是从真实 XVoice 提取的安装包。
+
+## 控制台 CLI
+
+双击 `dist\XFlyUpdaterCLI.exe`，会停留在黑窗口：
+
+```text
+1. 初始化发布仓库
+2. 发布一个版本
+3. 查看已经发布的版本
+4. 校验发布仓库里的文件
+5. 启动更新下载服务
+6. 退出
+```
+
+向导只发布 XVoice。按提示输入版本号、软件本体目录和版本说明即可，不需要记命令。默认仓库位置是 `D:\XFlyUpdater-Releases`。
+
+发布的是软件本体目录：目录里的普通文件与安装后生效的文件布局一致。CLI 生成的全量/增量 ZIP 是给更新客户端使用的文件载荷，不是安装器。第三方 swift 不参与发布。
+
+高级命令行参数和 HTTP 接口见 [docs/XFlyUpdaterCLI.md](docs/XFlyUpdaterCLI.md)。
+
+## 构建与测试
+
+环境：Windows、Go 1.27、Wails v2.17。前端是静态 HTML/CSS/JS，不需要 Node 或 npm。安装包使用 NSIS 3.x（MUI2 标准 Windows 安装向导）编译。
+
+```powershell
+# 桌面端、Windows CLI 和 NSIS 安装包
+powershell -ExecutionPolicy Bypass -File scripts\build.ps1
+```
+
+```bash
+# Bash：Git Bash 或 Linux/WSL；同时生成 Linux CLI
+bash scripts/build-server.sh
+```
+
+```powershell
+go test ./... -count=1
+```
+
+测试覆盖：
+
+- 版本数值比较、全量打包、增量生成与应用；
+- 损坏增量回退全量、健康检查失败回滚、损坏的基线拒绝增量；
+- ZIP 路径穿越拒绝、启动进程跟踪；
+- 真实模式的位置校验、首次跳过、稍后添加、文件缺失检测；
+- 服务端发布不可变、深校验、篡改检测、HTTP 查询建议、Range 下载。
+
+## 代码结构
+
+```text
+app.go, main.go, window_*.go       Wails 桌面适配、窗口
+frontend/dist/                     界面静态文件
+internal/updater/                  更新引擎、全量/增量算法
+internal/demo/                     合成演示源（仅 XVoice）
+internal/realcenter/               真实模式的 XVoice 位置与启动
+internal/repository/               发布仓库、增量生成、校验、HTTP 服务
+cmd/xflyupdater-cli/                    交互式 CLI 和服务端命令
+installer/                         NSIS 安装脚本 setup.nsi 和安装载荷
+release/                           安装包和安装说明
+dist/                              编译好的 CLI
+docs/                              文档
+scripts/                           构建脚本
+```
+
+## 已知限制
+
+- 客户端已接入 XVoice 首次下载安装，但尚无已安装版本的在线版本检查和自动更新驱动。
+- 服务端只有只读查询/下载接口，没有账号、鉴权、TLS、限流和发布签名。默认监听 `127.0.0.1:8787`，不要直接暴露到公网。
+- 增量算法是文件级增量。单个大文件只改少量字节时仍会传输整个文件。
+- Linux CLI 已交叉编译，并检查了构建信息；本机没有 WSL 发行版，未在 Linux 上运行测试。
