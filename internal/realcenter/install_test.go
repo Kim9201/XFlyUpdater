@@ -158,6 +158,9 @@ func TestOwnedReinstallRollbackAndUninstall(t *testing.T) {
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
 		t.Fatal("reinstall should replace the old program directory")
 	}
+	if err := c.UpdateProduct("xvoice"); err == nil || !strings.Contains(err.Error(), "当前已是最新版本 3.8.17") {
+		t.Fatalf("current release should be reported as latest, got %v", err)
+	}
 	// A failed replacement must leave the old installation intact.
 	if err := os.WriteFile(marker, []byte("must survive failed reinstall"), 0o644); err != nil {
 		t.Fatal(err)
@@ -172,6 +175,22 @@ func TestOwnedReinstallRollbackAndUninstall(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(marker); string(data) != "must survive failed reinstall" {
 		t.Fatalf("old installation changed after failed reinstall: %q", data)
+	}
+	// A genuinely older owned installation is updated through the same
+	// verified transactional replacement after the version check.
+	c.source.SHA256 = hash
+	old := c.cfg.Products["xvoice"]
+	old.Version = "3.8.16"
+	c.cfg.Products["xvoice"] = old
+	if err := c.UpdateProduct("xvoice"); err != nil {
+		t.Fatal(err)
+	}
+	updated := waitInstall(t, c)
+	if updated.Job.State != updater.JobSuccess || updated.Job.Mode != "update" || updated.Status != "installed" || updated.InstalledVersion != "3.8.17" || updated.Job.Message != "已更新，版本 3.8.17" || !updated.OwnedByUpdater {
+		t.Fatalf("update result: %+v", updated)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatal("update should replace the older program directory")
 	}
 	if err := c.UninstallProduct("xvoice"); err != nil {
 		t.Fatal(err)
@@ -218,8 +237,11 @@ func TestManuallyLocatedInstallationCannotBeUninstalledOrReinstalledByUpdater(t 
 	if err := c.UninstallProduct("xvoice"); err == nil || !strings.Contains(err.Error(), "只能卸载") {
 		t.Fatalf("manual installation must reject uninstall, got %v", err)
 	}
-	if err := c.ReinstallProduct("xvoice"); err == nil || !strings.Contains(err.Error(), "只能重新安装") {
+	if err := c.ReinstallProduct("xvoice"); err == nil || !strings.Contains(err.Error(), "只能修复") {
 		t.Fatalf("manual installation must reject reinstall, got %v", err)
+	}
+	if err := c.UpdateProduct("xvoice"); err == nil || !strings.Contains(err.Error(), "只能更新") {
+		t.Fatalf("manual installation must reject update, got %v", err)
 	}
 	if data, err := os.ReadFile(filepath.Join(dir, "XVoice.exe")); err != nil || string(data) != "user managed" {
 		t.Fatalf("manual installation was modified: %q %v", data, err)

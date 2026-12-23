@@ -24,6 +24,7 @@
   let checking = false;
   let choosing = false;
   let managing = false;
+  let menuProductId = "";
   let realRenderKey = "";
 
   const ACTIVE = new Set(["queued", "downloading", "verifying", "staging", "health_check"]);
@@ -356,7 +357,7 @@
     const failed = job && job.state === "failed";
     const owned = located && product.ownedByUpdater;
     const locked = choosing || managing;
-    const activeLabel = job && job.mode === "reinstall" ? "重新安装中" : job && job.state === "downloading" ? "下载中" : job && job.state === "verifying" ? "校验中" : "安装中";
+    const activeLabel = job && job.mode === "reinstall" ? "修复中" : job && job.mode === "update" ? "更新中" : job && job.state === "downloading" ? "下载中" : job && job.state === "verifying" ? "校验中" : "安装中";
     let action;
     if (product.running) {
       action = '<button class="launch-button is-running" type="button" disabled><span class="spinner badge-spinner" aria-hidden="true"></span>运行中</button>';
@@ -369,21 +370,31 @@
     } else {
       action = '<button class="update-button locate-button" type="button" data-download="' + esc(product.id) + '"' + (locked ? " disabled" : "") + ">" + (failed ? "重试下载" : "下载安装") + "</button>";
     }
-    const locate = active ? "" : located
+    const locate = owned || active ? "" : located
       ? '<button class="update-button locate-button" type="button" data-locate="' + esc(product.id) + '"' + (locked ? " disabled" : "") + ">更改位置</button>"
       : '<button class="launch-button" type="button" data-locate="' + esc(product.id) + '"' + (locked ? " disabled" : "") + ">选择已有安装</button>";
-    const manage = owned
-      ? '<button class="update-button manage-button" type="button" data-reinstall="' + esc(product.id) + '"' + (locked || product.running ? " disabled" : "") + ' title="重新校验官方安装包并替换程序文件">重新安装</button>' +
-        '<button class="update-button remove-button" type="button" data-uninstall="' + esc(product.id) + '"' + (locked || product.running ? " disabled" : "") + ' title="只卸载由 XFlyUpdater 下载安装的 XVoice">卸载</button>'
+    const menuOpen = owned && menuProductId === product.id;
+    const menuDisabled = locked || product.running;
+    const moreMenu = owned
+      ? '<div class="action-split"><button class="update-button update-split-main" type="button" data-update-real="' + esc(product.id) + '"' + (menuDisabled ? " disabled" : "") + ' title="检查并安装 XVoice 的最新版本">更新</button>' +
+        '<button class="update-button update-split-toggle" type="button" data-action-menu="' + esc(product.id) + '"' + (menuDisabled ? " disabled" : "") + ' aria-haspopup="menu" aria-expanded="' + (menuOpen ? "true" : "false") + '" aria-label="更多操作" title="修复、更改位置、卸载"><svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5"/></svg></button>' +
+        '<div class="action-menu" role="menu" aria-label="更多操作"' + (menuOpen ? "" : " hidden") + '>' +
+          '<button class="action-menu-item" role="menuitem" type="button" data-reinstall="' + esc(product.id) + '"' + (menuDisabled ? " disabled" : "") + '>修复</button>' +
+          '<button class="action-menu-item" role="menuitem" type="button" data-locate="' + esc(product.id) + '"' + (menuDisabled ? " disabled" : "") + '>更改位置</button>' +
+          '<div class="action-menu-sep" role="separator"></div>' +
+          '<button class="action-menu-item is-danger" role="menuitem" type="button" data-uninstall="' + esc(product.id) + '"' + (menuDisabled ? " disabled" : "") + '>卸载</button>' +
+        "</div></div>"
       : "";
+    const actions = owned ? action + moreMenu : action + locate;
     let progress = "";
     let pct = 0;
     if (active) {
       pct = Math.max(0, Math.min(100, Math.round(Number(job.progress || 0) * 100)));
       progress = '<div class="progress-row"><div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-label="XVoice 安装进度"><div class="progress-fill" style="width:' + pct + '%"></div></div><span class="progress-label">' + (job.state === "downloading" ? pct + "%" : esc(job.stage || "处理中")) + "</span></div>";
     }
+    const pathLabel = '<span class="real-path" title="' + esc(product.path) + '">' + esc(product.path) + "</span>";
     let meta = located
-      ? '<span class="version-from">当前</span><span class="version-to">' + esc(product.installedVersion) + '</span><span class="meta-dot" aria-hidden="true"></span><span class="real-path" title="' + esc(product.path) + '">' + esc(product.path) + "</span>" + (owned ? '<span class="meta-dot" aria-hidden="true"></span><span class="owned-label">由 XFlyUpdater 安装</span>' : "")
+      ? '<span class="version-from">当前</span><span class="version-to">' + esc(product.installedVersion) + '</span><span class="meta-dot" aria-hidden="true"></span>' + pathLabel + (owned ? '<span class="meta-dot" aria-hidden="true"></span><span class="owned-label">由 XFlyUpdater 安装</span>' : "")
       : active
         ? '<span class="version-from">' + esc(job.message || job.stage || "正在安装") + "</span>" + (job.state === "downloading" ? '<span class="meta-dot" aria-hidden="true"></span><span class="meta-saving">' + esc(formatBytes(job.bytesDone || 0)) + " / " + esc(formatBytes(job.bytesTotal || 0)) + "</span>" : "")
         : failed
@@ -394,7 +405,7 @@
       '<span class="product-icon" aria-hidden="true">' + icon + "</span>" +
       '<div class="product-info"><div class="product-heading"><span class="product-name">' + esc(product.name) + "</span>" +
       '<span class="status-badge' + (failed ? " is-problem" : located || active ? "" : " is-quiet") + '">' + (active && job.state === "downloading" ? '<span class="spinner badge-spinner" aria-hidden="true"></span>' : "") + esc(badge) + "</span></div>" +
-      '<div class="product-meta">' + meta + '</div></div><div class="card-actions">' + action + locate + manage + "</div></div>" + progress + "</article>";
+      '<div class="product-meta">' + meta + '</div></div><div class="card-actions">' + actions + "</div></div>" + progress + "</article>";
   }
 
   function renderReal() {
@@ -414,7 +425,7 @@
     const activeJob = activeJobOf(snapshot);
     const activeInstall = products.some((p) => p.job && ACTIVE.has(p.job.state));
     const viewKey = JSON.stringify({
-      setup, checking, choosing, managing,
+      setup, checking, choosing, managing, menuProductId,
       environment: environment.map((check) => [check.id, check.installed, check.installedVersion || ""]),
       products: products.map((p) => [p.id, p.status, p.running, p.installedVersion, p.path || "", p.job ? p.job.state : "", p.job ? p.job.stage : "", p.job ? p.job.message : ""]),
     });
@@ -487,9 +498,32 @@
     }
   }
 
+  async function updateRealProduct(productId, button) {
+    if (managing || choosing || checking || !snapshot || snapshot.mode !== "real") return;
+    if ((snapshot.products || []).some((p) => p.job && ACTIVE.has(p.job.state))) return;
+    menuProductId = "";
+    managing = true;
+    if (button) button.disabled = true;
+    render();
+    try {
+      const next = await window.go.main.App.UpdateProduct(productId);
+      if (next) {
+        setSnapshot(next);
+        if (activeJobOf(next)) schedulePoll(70);
+      }
+    } catch (err) {
+      toast(errorMessage(err));
+      poll();
+    } finally {
+      managing = false;
+      if (snapshot) render();
+    }
+  }
+
   async function reinstallProduct(productId, button) {
     if (managing || choosing || checking || !snapshot || snapshot.mode !== "real") return;
     if ((snapshot.products || []).some((p) => p.job && ACTIVE.has(p.job.state))) return;
+    menuProductId = "";
     managing = true;
     if (button) button.disabled = true;
     render();
@@ -511,6 +545,7 @@
   async function uninstallProduct(productId, button) {
     if (managing || choosing || checking || !snapshot || snapshot.mode !== "real") return;
     if ((snapshot.products || []).some((p) => p.running || (p.job && ACTIVE.has(p.job.state)))) return;
+    menuProductId = "";
     managing = true;
     if (button) button.disabled = true;
     render();
@@ -553,6 +588,7 @@
 
   async function chooseLocation(productId, button) {
     if (choosing || !snapshot || snapshot.mode !== "real") return;
+    menuProductId = "";
     choosing = true;
     if (button) button.disabled = true;
     try {
@@ -622,6 +658,18 @@
       if (button && !button.disabled) openDotNetDownload(button);
     });
     productList.addEventListener("click", (event) => {
+      const menuToggle = event.target.closest("[data-action-menu]");
+      if (menuToggle && !menuToggle.disabled) {
+        const id = menuToggle.getAttribute("data-action-menu");
+        menuProductId = menuProductId === id ? "" : id;
+        render();
+        return;
+      }
+      const update = event.target.closest("[data-update-real]");
+      if (update && !update.disabled) {
+        updateRealProduct(update.getAttribute("data-update-real"), update);
+        return;
+      }
       const reinstall = event.target.closest("[data-reinstall]");
       if (reinstall && !reinstall.disabled) {
         reinstallProduct(reinstall.getAttribute("data-reinstall"), reinstall);
@@ -665,6 +713,16 @@
     checkBtn.addEventListener("click", manualCheck);
     $("minBtn").addEventListener("click", () => window.go.main.App.Minimise());
     $("closeBtn").addEventListener("click", () => window.go.main.App.Close());
+    document.addEventListener("click", (event) => {
+      if (!menuProductId || event.target.closest(".action-split")) return;
+      menuProductId = "";
+      if (snapshot) render();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || !menuProductId) return;
+      menuProductId = "";
+      if (snapshot) render();
+    });
   }
 
   async function boot() {

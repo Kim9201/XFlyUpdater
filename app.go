@@ -237,7 +237,7 @@ func (a *App) DownloadAndInstallProduct(productID string) (updater.Snapshot, err
 	// StartInstall is called only after the user has selected an empty folder.
 	base := closestExistingDirectory(realcenter.DefaultXVoiceTarget())
 	chosen, err := runtime.OpenDirectoryDialog(ctx, runtime.OpenDialogOptions{
-		Title: "选择用于安装 XVoice 的空文件夹（可新建文件夹）", DefaultDirectory: base, CanCreateDirectories: true,
+		Title: "选择安装 XVoice 的文件夹（可新建文件夹）", DefaultDirectory: base, CanCreateDirectories: true,
 	})
 	if err != nil {
 		return r.Snapshot(), err
@@ -287,11 +287,11 @@ func (a *App) ReinstallProduct(productID string) (updater.Snapshot, error) {
 		}
 	}
 	if name == "" || !productOwned(before, productID) {
-		return before, errors.New("只能重新安装由 XFlyUpdater 下载安装的软件")
+		return before, errors.New("只能修复由 XFlyUpdater 下载安装的软件")
 	}
 	answer, err := runtime.MessageDialog(ctx, runtime.MessageDialogOptions{
-		Type: runtime.QuestionDialog, Title: "重新安装 " + name, DefaultButton: "No", CancelButton: "No",
-		Message: "重新安装 " + name + " " + version + "？\n\n当前安装：\n" + path + "\n\nXFlyUpdater 会重新校验官方安装包并替换程序文件。安装完成后原目录里的个人录音和文档不会删除；如果下载、校验或替换失败，会保留原版本。",
+		Type: runtime.QuestionDialog, Title: "修复 " + name, DefaultButton: "No", CancelButton: "No",
+		Message: "修复 " + name + " " + version + "？\n\n当前安装：\n" + path + "\n\nXFlyUpdater 会重新校验官方安装包并替换程序文件。安装完成后原目录里的个人录音和文档不会删除；如果下载、校验或替换失败，会保留原版本。",
 	})
 	if err != nil {
 		return before, err
@@ -300,6 +300,21 @@ func (a *App) ReinstallProduct(productID string) (updater.Snapshot, error) {
 		return before, nil
 	}
 	if err := r.ReinstallProduct(productID); err != nil {
+		return r.Snapshot(), err
+	}
+	return r.Snapshot(), nil
+}
+
+// UpdateProduct checks the installed owned software against the release
+// pinned in this build. It only modifies files when a newer version exists.
+func (a *App) UpdateProduct(productID string) (updater.Snapshot, error) {
+	a.mu.RLock()
+	r := a.real
+	a.mu.RUnlock()
+	if r == nil {
+		return updater.Snapshot{}, errors.New("当前不是真实产品模式")
+	}
+	if err := r.UpdateProduct(productID); err != nil {
 		return r.Snapshot(), err
 	}
 	return r.Snapshot(), nil

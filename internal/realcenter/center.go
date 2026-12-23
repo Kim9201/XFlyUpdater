@@ -281,7 +281,7 @@ func (c *Center) Snapshot() updater.Snapshot {
 		if c.job != nil && c.job.ProductID == d.ID {
 			j := *c.job
 			v.Job = &j
-			if jobActive(&j) && j.Mode == "reinstall" {
+			if jobActive(&j) && (j.Mode == "reinstall" || j.Mode == "update") {
 				v.Status = "installing"
 			} else if v.Status != "installed" {
 				switch j.State {

@@ -105,29 +105,71 @@ func (c *Center) StartInstall(productID, targetDir string) error {
 // archive has been verified and extracted; a failed save or swap restores it.
 func (c *Center) ReinstallProduct(productID string) error {
 	if productID != "xvoice" {
-		return errors.New("当前只支持重新安装 XVoice")
+		return errors.New("当前只支持修复 XVoice")
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	loc, ok := c.cfg.Products[productID]
 	if !ok {
-		return errors.New("未找到可以重新安装的 XVoice")
+		return errors.New("未找到可以修复的 XVoice")
 	}
 	if !loc.OwnedByUpdater {
-		return errors.New("只能重新安装由 XFlyUpdater 下载安装的软件")
+		return errors.New("只能修复由 XFlyUpdater 下载安装的软件")
 	}
 	if jobActive(c.job) {
 		return errors.New("已有安装任务正在进行，请稍候")
 	}
 	if _, running := c.running[productID]; running || executableRunning(loc.Executable) {
-		return errors.New("XVoice 正在运行，请先退出后再重新安装")
+		return errors.New("XVoice 正在运行，请先退出后再修复")
 	}
 	source := c.source
 	now := time.Now().UTC()
 	c.job = &updater.JobView{
 		ID: fmt.Sprintf("reinstall-%s-%d", productID, now.UnixNano()), ProductID: productID,
-		State: updater.JobQueued, Stage: "准备重新安装", Message: "正在准备重新安装 XVoice",
+		State: updater.JobQueued, Stage: "准备修复", Message: "正在准备修复 XVoice",
 		Mode: "reinstall", TargetVersion: source.Version, Progress: 0,
+		BytesTotal: source.Size, StartedAt: now,
+	}
+	go c.runInstall(loc.InstallDir, true)
+	return nil
+}
+
+// UpdateProduct checks the installed owned version against this build's
+// pinned official release. If it is already current it reports that without
+// touching any files. If it is older, the verified official archive replaces
+// it using the same transactional path as repair.
+func (c *Center) UpdateProduct(productID string) error {
+	if productID != "xvoice" {
+		return errors.New("当前只支持更新 XVoice")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	loc, ok := c.cfg.Products[productID]
+	if !ok {
+		return errors.New("没有找到已安装的 XVoice")
+	}
+	if !loc.OwnedByUpdater {
+		return errors.New("只能更新由 XFlyUpdater 下载安装的软件")
+	}
+	if jobActive(c.job) {
+		return errors.New("安装任务正在进行，请稍候")
+	}
+	if _, running := c.running[productID]; running || executableRunning(loc.Executable) {
+		return errors.New("XVoice 正在运行，请先退出后再更新")
+	}
+	comparison, err := updater.CompareVersions(loc.Version, c.source.Version)
+	if err != nil {
+		return fmt.Errorf("无法比较当前版本 %s 与可用版本 %s", loc.Version, c.source.Version)
+	}
+	if comparison >= 0 {
+		return fmt.Errorf("当前已是最新版本 %s", loc.Version)
+	}
+	source := c.source
+	now := time.Now().UTC()
+	c.job = &updater.JobView{
+		ID: fmt.Sprintf("update-%s-%d", productID, now.UnixNano()), ProductID: productID,
+		State: updater.JobQueued, Stage: "准备更新", Message: "正在准备更新 XVoice",
+		Mode: "update", TargetVersion: source.Version, Progress: 0,
 		BytesTotal: source.Size, StartedAt: now,
 	}
 	go c.runInstall(loc.InstallDir, true)
@@ -298,7 +340,16 @@ func (c *Center) runInstall(target string, replaceOwned bool) {
 	}
 	c.job.State = updater.JobSuccess
 	c.job.Stage = "安装完成"
-	c.job.Message = "已安装，版本 " + source.Version
+	result := "已安装，版本 "
+	switch c.job.Mode {
+	case "reinstall":
+		c.job.Stage = "修复完成"
+		result = "已修复，版本 "
+	case "update":
+		c.job.Stage = "更新完成"
+		result = "已更新，版本 "
+	}
+	c.job.Message = result + source.Version
 	c.job.Progress = 1
 	c.job.FinishedAt = time.Now().UTC()
 }

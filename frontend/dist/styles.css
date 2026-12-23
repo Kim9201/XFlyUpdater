@@ -490,10 +490,27 @@ html[data-theme="dark"] .status-strip.is-problem { color: var(--danger-ink); }
 .setup-primary:hover { background: var(--btn-hover); }
 .setup-primary:disabled, .setup-secondary:disabled { opacity: 0.55; cursor: default; }
 .locate-button { min-width: 78px; padding: 0 10px; }
-.manage-button { min-width: 78px; padding: 0 10px; background: var(--btn-quiet-bg); color: var(--btn-quiet-ink); box-shadow: none; }
-.manage-button:hover { background: var(--btn-hover); }
-.remove-button { min-width: 58px; padding: 0 10px; background: var(--danger-bg); color: var(--danger-ink); box-shadow: none; }
-.remove-button:hover { background: var(--danger-bg); filter: brightness(0.97); }
+.action-split { position: relative; display: inline-flex; flex: 0 0 auto; gap: 1px; }
+.update-split-main { min-width: 58px; padding: 0 11px; border-radius: 9px 0 0 9px; }
+.update-split-toggle {
+  width: 29px; min-width: 29px; padding: 0; border-radius: 0 9px 9px 0;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.update-split-toggle[aria-expanded="true"] { background: var(--btn-hover); }
+.action-menu {
+  position: absolute; z-index: 30; top: calc(100% + 5px); right: 0; min-width: 128px;
+  display: flex; flex-direction: column; gap: 2px; padding: 5px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow);
+}
+.action-menu-item {
+  width: 100%; padding: 7px 10px; border: 0; border-radius: 7px;
+  background: transparent; color: var(--ink); font-size: 11px; font-weight: 600; line-height: 1.2; text-align: left; white-space: nowrap;
+}
+.action-menu-item:hover, .action-menu-item:focus-visible { background: var(--hover-bg); outline: none; }
+.action-menu-item.is-danger { color: var(--danger-ink); }
+.action-menu-item.is-danger:hover, .action-menu-item.is-danger:focus-visible { background: var(--danger-bg); }
+.action-menu-item:disabled { opacity: 0.55; cursor: default; }
+.action-menu-sep { height: 1px; margin: 2px 4px; background: var(--line); }
 .owned-label { color: var(--ink-3); font-size: 10px; white-space: nowrap; }
 .real-path { color: var(--ink-2); font-size: 10px; max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .is-error-copy { color: var(--danger-ink); white-space: normal; line-height: 1.35; }
