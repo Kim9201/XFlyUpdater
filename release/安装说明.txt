@@ -31,3 +31,9 @@ XVoice 需要管理员权限时，启动会显示 Windows UAC 提示。
 会清理 XFlyUpdater 程序、快捷方式、注册表登记、WebView data、配置和下载缓存。
 默认保留 D:\XVoice 等已管理的 XVoice 安装，也保留系统共享的 .NET Runtime。
 如果不再需要 XVoice，请在关闭后再单独删除它的安装目录。
+
+更新器内管理已安装的 XVoice：
+由 XFlyUpdater 下载安装的 XVoice 会标记“由 XFlyUpdater 安装”，提供“重新安装”和“卸载”。
+重新安装会重新校验官方安装包并替换程序文件，失败时保留旧版本。
+卸载前需完全退出 XVoice，确认后删除该程序目录和安装记录；个人录音/文档、.NET 运行环境和安装包缓存保留。
+手动选择“已有安装”的 XVoice 不归 XFlyUpdater 所有，不提供也不会执行上述卸载或重新安装。

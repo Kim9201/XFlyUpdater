@@ -265,6 +265,94 @@ func (a *App) OpenDotNetDownload() error {
 	return nil
 }
 
+// ReinstallProduct asks for confirmation, then replaces software that was
+// downloaded and installed by this updater. The old version stays on disk
+// until the replacement has been verified and extracted.
+func (a *App) ReinstallProduct(productID string) (updater.Snapshot, error) {
+	a.mu.RLock()
+	r := a.real
+	ctx := a.ctx
+	a.mu.RUnlock()
+	if r == nil {
+		return updater.Snapshot{}, errors.New("当前不是真实产品模式")
+	}
+	if ctx == nil {
+		return r.Snapshot(), errors.New("窗口尚未就绪")
+	}
+	before := r.Snapshot()
+	var name, path, version string
+	for _, product := range before.Products {
+		if product.ID == productID {
+			name, path, version = product.Name, product.Path, product.InstalledVersion
+		}
+	}
+	if name == "" || !productOwned(before, productID) {
+		return before, errors.New("只能重新安装由 XFlyUpdater 下载安装的软件")
+	}
+	answer, err := runtime.MessageDialog(ctx, runtime.MessageDialogOptions{
+		Type: runtime.QuestionDialog, Title: "重新安装 " + name, DefaultButton: "No", CancelButton: "No",
+		Message: "重新安装 " + name + " " + version + "？\n\n当前安装：\n" + path + "\n\nXFlyUpdater 会重新校验官方安装包并替换程序文件。安装完成后原目录里的个人录音和文档不会删除；如果下载、校验或替换失败，会保留原版本。",
+	})
+	if err != nil {
+		return before, err
+	}
+	if answer != "Yes" {
+		return before, nil
+	}
+	if err := r.ReinstallProduct(productID); err != nil {
+		return r.Snapshot(), err
+	}
+	return r.Snapshot(), nil
+}
+
+// UninstallProduct asks for explicit confirmation before deleting software
+// owned by XFlyUpdater. User-selected installations are never eligible.
+func (a *App) UninstallProduct(productID string) (updater.Snapshot, error) {
+	a.mu.RLock()
+	r := a.real
+	ctx := a.ctx
+	a.mu.RUnlock()
+	if r == nil {
+		return updater.Snapshot{}, errors.New("当前不是真实产品模式")
+	}
+	if ctx == nil {
+		return r.Snapshot(), errors.New("窗口尚未就绪")
+	}
+	before := r.Snapshot()
+	var name, path, version string
+	for _, product := range before.Products {
+		if product.ID == productID {
+			name, path, version = product.Name, product.Path, product.InstalledVersion
+		}
+	}
+	if name == "" || !productOwned(before, productID) {
+		return before, errors.New("只能卸载由 XFlyUpdater 下载安装的软件")
+	}
+	answer, err := runtime.MessageDialog(ctx, runtime.MessageDialogOptions{
+		Type: runtime.QuestionDialog, Title: "卸载 " + name, DefaultButton: "No", CancelButton: "No",
+		Message: "确定卸载由 XFlyUpdater 安装的 " + name + " " + version + "？\n\n将删除程序目录：\n" + path + "\n\n个人录音、文档和 .NET 运行环境不会删除。卸载后可以再次点击“下载安装”，或保留已下载的安装包缓存以便以后重装。",
+	})
+	if err != nil {
+		return before, err
+	}
+	if answer != "Yes" {
+		return before, nil
+	}
+	if err := r.UninstallProduct(productID); err != nil {
+		return r.Snapshot(), err
+	}
+	return r.Snapshot(), nil
+}
+
+func productOwned(snapshot updater.Snapshot, productID string) bool {
+	for _, product := range snapshot.Products {
+		if product.ID == productID {
+			return product.OwnedByUpdater
+		}
+	}
+	return false
+}
+
 // The following two bindings let the frameless title bar behave like a normal
 // desktop window. The frontend never writes release files directly.
 func (a *App) Minimise() {

@@ -50,10 +50,11 @@ var Definitions = []Definition{
 }
 
 type Location struct {
-	InstallDir string `json:"installDir"`
-	Executable string `json:"executable"`
-	Version    string `json:"version"`
-	LocatedAt  string `json:"locatedAt"`
+	InstallDir     string `json:"installDir"`
+	Executable     string `json:"executable"`
+	Version        string `json:"version"`
+	LocatedAt      string `json:"locatedAt"`
+	OwnedByUpdater bool   `json:"ownedByUpdater,omitempty"`
 }
 
 type Config struct {
@@ -196,6 +197,7 @@ func (c *Center) Refresh() {
 			continue
 		}
 		next.LocatedAt = loc.LocatedAt
+		next.OwnedByUpdater = loc.OwnedByUpdater
 		c.cfg.Products[id] = next
 	}
 	c.detectMissingLocked()
@@ -217,7 +219,15 @@ func (c *Center) SetLocation(productID, selected string) error {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if jobActive(c.job) {
+		return errors.New("安装任务正在进行，请稍候")
+	}
+	// Choosing a folder manually makes it a user-managed installation. Keep
+	// updater ownership only when the user re-selects the same owned folder.
+	old, existed := c.cfg.Products[productID]
+	loc.OwnedByUpdater = existed && old.OwnedByUpdater && samePath(old.InstallDir, loc.InstallDir)
 	c.cfg.Products[productID] = loc
+	c.job = nil
 	if c.cfg.Completed {
 		return c.saveLocked()
 	}
@@ -262,6 +272,7 @@ func (c *Center) Snapshot() updater.Snapshot {
 			v.Path = loc.InstallDir
 			v.InstalledVersion = loc.Version
 			v.Status = "installed"
+			v.OwnedByUpdater = loc.OwnedByUpdater
 		}
 		if pid, ok := c.running[d.ID]; ok {
 			v.Running = true
@@ -270,7 +281,9 @@ func (c *Center) Snapshot() updater.Snapshot {
 		if c.job != nil && c.job.ProductID == d.ID {
 			j := *c.job
 			v.Job = &j
-			if v.Status != "installed" {
+			if jobActive(&j) && j.Mode == "reinstall" {
+				v.Status = "installing"
+			} else if v.Status != "installed" {
 				switch j.State {
 				case updater.JobSuccess:
 				case updater.JobFailed:

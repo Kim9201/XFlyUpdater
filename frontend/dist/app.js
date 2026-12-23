@@ -23,6 +23,7 @@
   let toastTimer = null;
   let checking = false;
   let choosing = false;
+  let managing = false;
   let realRenderKey = "";
 
   const ACTIVE = new Set(["queued", "downloading", "verifying", "staging", "health_check"]);
@@ -353,21 +354,28 @@
     const job = located ? null : product.job;
     const active = job && ACTIVE.has(job.state);
     const failed = job && job.state === "failed";
+    const owned = located && product.ownedByUpdater;
+    const locked = choosing || managing;
+    const activeLabel = job && job.mode === "reinstall" ? "重新安装中" : job && job.state === "downloading" ? "下载中" : job && job.state === "verifying" ? "校验中" : "安装中";
     let action;
     if (product.running) {
       action = '<button class="launch-button is-running" type="button" disabled><span class="spinner badge-spinner" aria-hidden="true"></span>运行中</button>';
     } else if (located) {
       action = missingEnvironment
         ? '<button class="launch-button" type="button" disabled title="请先安装缺少的 .NET 运行时">缺少 .NET 8</button>'
-        : '<button class="launch-button" type="button" data-launch="' + esc(product.id) + '"' + (choosing ? " disabled" : "") + ">启动</button>";
+        : '<button class="launch-button" type="button" data-launch="' + esc(product.id) + '"' + (locked ? " disabled" : "") + ">启动</button>";
     } else if (active) {
-      action = '<button class="update-button locate-button" type="button" disabled><span class="spinner badge-spinner" aria-hidden="true"></span>' + (job.state === "downloading" ? "下载中" : job.state === "verifying" ? "校验中" : "安装中") + "</button>";
+      action = '<button class="update-button locate-button" type="button" disabled><span class="spinner badge-spinner" aria-hidden="true"></span>' + activeLabel + "</button>";
     } else {
-      action = '<button class="update-button locate-button" type="button" data-download="' + esc(product.id) + '"' + (choosing ? " disabled" : "") + ">" + (failed ? "重试下载" : "下载安装") + "</button>";
+      action = '<button class="update-button locate-button" type="button" data-download="' + esc(product.id) + '"' + (locked ? " disabled" : "") + ">" + (failed ? "重试下载" : "下载安装") + "</button>";
     }
     const locate = active ? "" : located
-      ? '<button class="update-button locate-button" type="button" data-locate="' + esc(product.id) + '"' + (choosing ? " disabled" : "") + ">更改位置</button>"
-      : '<button class="launch-button" type="button" data-locate="' + esc(product.id) + '"' + (choosing ? " disabled" : "") + ">选择已有安装</button>";
+      ? '<button class="update-button locate-button" type="button" data-locate="' + esc(product.id) + '"' + (locked ? " disabled" : "") + ">更改位置</button>"
+      : '<button class="launch-button" type="button" data-locate="' + esc(product.id) + '"' + (locked ? " disabled" : "") + ">选择已有安装</button>";
+    const manage = owned
+      ? '<button class="update-button manage-button" type="button" data-reinstall="' + esc(product.id) + '"' + (locked || product.running ? " disabled" : "") + ' title="重新校验官方安装包并替换程序文件">重新安装</button>' +
+        '<button class="update-button remove-button" type="button" data-uninstall="' + esc(product.id) + '"' + (locked || product.running ? " disabled" : "") + ' title="只卸载由 XFlyUpdater 下载安装的 XVoice">卸载</button>'
+      : "";
     let progress = "";
     let pct = 0;
     if (active) {
@@ -375,18 +383,18 @@
       progress = '<div class="progress-row"><div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-label="XVoice 安装进度"><div class="progress-fill" style="width:' + pct + '%"></div></div><span class="progress-label">' + (job.state === "downloading" ? pct + "%" : esc(job.stage || "处理中")) + "</span></div>";
     }
     let meta = located
-      ? '<span class="version-from">当前</span><span class="version-to">' + esc(product.installedVersion) + '</span><span class="meta-dot" aria-hidden="true"></span><span class="real-path" title="' + esc(product.path) + '">' + esc(product.path) + "</span>"
+      ? '<span class="version-from">当前</span><span class="version-to">' + esc(product.installedVersion) + '</span><span class="meta-dot" aria-hidden="true"></span><span class="real-path" title="' + esc(product.path) + '">' + esc(product.path) + "</span>" + (owned ? '<span class="meta-dot" aria-hidden="true"></span><span class="owned-label">由 XFlyUpdater 安装</span>' : "")
       : active
         ? '<span class="version-from">' + esc(job.message || job.stage || "正在安装") + "</span>" + (job.state === "downloading" ? '<span class="meta-dot" aria-hidden="true"></span><span class="meta-saving">' + esc(formatBytes(job.bytesDone || 0)) + " / " + esc(formatBytes(job.bytesTotal || 0)) + "</span>" : "")
         : failed
           ? '<span class="version-from is-error-copy">' + esc(job.message || "安装失败，可重试") + "</span>"
           : '<span class="version-from">还没有 ' + esc(product.name) + "，可以下载安装或选择已有安装</span>";
-    const badge = product.running ? "运行中" : located ? "已安装" : active ? (job.state === "downloading" ? "下载中" : job.state === "verifying" ? "校验中" : "安装中") : failed ? "安装失败" : "未找到";
+    const badge = product.running ? "运行中" : located ? "已安装" : active ? activeLabel : failed ? "安装失败" : "未找到";
     return '<article class="product real-product" data-product="' + esc(product.id) + '"><div class="product-row">' +
       '<span class="product-icon" aria-hidden="true">' + icon + "</span>" +
       '<div class="product-info"><div class="product-heading"><span class="product-name">' + esc(product.name) + "</span>" +
       '<span class="status-badge' + (failed ? " is-problem" : located || active ? "" : " is-quiet") + '">' + (active && job.state === "downloading" ? '<span class="spinner badge-spinner" aria-hidden="true"></span>' : "") + esc(badge) + "</span></div>" +
-      '<div class="product-meta">' + meta + '</div></div><div class="card-actions">' + action + locate + "</div></div>" + progress + "</article>";
+      '<div class="product-meta">' + meta + '</div></div><div class="card-actions">' + action + locate + manage + "</div></div>" + progress + "</article>";
   }
 
   function renderReal() {
@@ -406,7 +414,7 @@
     const activeJob = activeJobOf(snapshot);
     const activeInstall = products.some((p) => p.job && ACTIVE.has(p.job.state));
     const viewKey = JSON.stringify({
-      setup, checking, choosing,
+      setup, checking, choosing, managing,
       environment: environment.map((check) => [check.id, check.installed, check.installedVersion || ""]),
       products: products.map((p) => [p.id, p.status, p.running, p.installedVersion, p.path || "", p.job ? p.job.state : "", p.job ? p.job.stage : "", p.job ? p.job.message : ""]),
     });
@@ -479,8 +487,52 @@
     }
   }
 
+  async function reinstallProduct(productId, button) {
+    if (managing || choosing || checking || !snapshot || snapshot.mode !== "real") return;
+    if ((snapshot.products || []).some((p) => p.job && ACTIVE.has(p.job.state))) return;
+    managing = true;
+    if (button) button.disabled = true;
+    render();
+    try {
+      const next = await window.go.main.App.ReinstallProduct(productId);
+      if (next) {
+        setSnapshot(next);
+        if (activeJobOf(next)) schedulePoll(70);
+      }
+    } catch (err) {
+      toast(errorMessage(err));
+      poll();
+    } finally {
+      managing = false;
+      if (snapshot) render();
+    }
+  }
+
+  async function uninstallProduct(productId, button) {
+    if (managing || choosing || checking || !snapshot || snapshot.mode !== "real") return;
+    if ((snapshot.products || []).some((p) => p.running || (p.job && ACTIVE.has(p.job.state)))) return;
+    managing = true;
+    if (button) button.disabled = true;
+    render();
+    try {
+      const before = (snapshot.products || []).find((p) => p.id === productId);
+      const next = await window.go.main.App.UninstallProduct(productId);
+      if (next) {
+        setSnapshot(next);
+        const after = (next.products || []).find((p) => p.id === productId);
+        if (before && before.ownedByUpdater && after && after.status !== "installed" && !after.job) toast(before.name + " 已卸载");
+      }
+    } catch (err) {
+      toast(errorMessage(err));
+      poll();
+    } finally {
+      managing = false;
+      if (snapshot) render();
+    }
+  }
+
   async function startDownloadInstall(productId, button) {
-    if (choosing || !snapshot || snapshot.mode !== "real") return;
+    if (choosing || managing || !snapshot || snapshot.mode !== "real") return;
     if ((snapshot.products || []).some((p) => p.job && ACTIVE.has(p.job.state))) return;
     choosing = true;
     if (button) button.disabled = true;
@@ -570,6 +622,16 @@
       if (button && !button.disabled) openDotNetDownload(button);
     });
     productList.addEventListener("click", (event) => {
+      const reinstall = event.target.closest("[data-reinstall]");
+      if (reinstall && !reinstall.disabled) {
+        reinstallProduct(reinstall.getAttribute("data-reinstall"), reinstall);
+        return;
+      }
+      const uninstall = event.target.closest("[data-uninstall]");
+      if (uninstall && !uninstall.disabled) {
+        uninstallProduct(uninstall.getAttribute("data-uninstall"), uninstall);
+        return;
+      }
       const download = event.target.closest("[data-download]");
       if (download && !download.disabled) {
         startDownloadInstall(download.getAttribute("data-download"), download);

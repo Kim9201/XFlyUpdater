@@ -490,6 +490,11 @@ html[data-theme="dark"] .status-strip.is-problem { color: var(--danger-ink); }
 .setup-primary:hover { background: var(--btn-hover); }
 .setup-primary:disabled, .setup-secondary:disabled { opacity: 0.55; cursor: default; }
 .locate-button { min-width: 78px; padding: 0 10px; }
+.manage-button { min-width: 78px; padding: 0 10px; background: var(--btn-quiet-bg); color: var(--btn-quiet-ink); box-shadow: none; }
+.manage-button:hover { background: var(--btn-hover); }
+.remove-button { min-width: 58px; padding: 0 10px; background: var(--danger-bg); color: var(--danger-ink); box-shadow: none; }
+.remove-button:hover { background: var(--danger-bg); filter: brightness(0.97); }
+.owned-label { color: var(--ink-3); font-size: 10px; white-space: nowrap; }
 .real-path { color: var(--ink-2); font-size: 10px; max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .is-error-copy { color: var(--danger-ink); white-space: normal; line-height: 1.35; }
 @media (prefers-reduced-motion: reduce) {

@@ -149,6 +149,7 @@ type ProductView struct {
 	PID              int      `json:"pid,omitempty"`
 	Plan             *Plan    `json:"plan,omitempty"`
 	Job              *JobView `json:"job,omitempty"`
+	OwnedByUpdater   bool     `json:"ownedByUpdater,omitempty"`
 }
 
 // EnvironmentCheck is a runtime prerequisite that is not part of the product
