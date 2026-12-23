@@ -251,6 +251,20 @@ func (a *App) DownloadAndInstallProduct(productID string) (updater.Snapshot, err
 	return r.Snapshot(), nil
 }
 
+// OpenDotNetDownload opens Microsoft's official .NET 8 download page in the
+// default browser. The runtime installer needs its own UAC flow, so XFlyUpdater
+// guides the user there and automatically rechecks when it is installed.
+func (a *App) OpenDotNetDownload() error {
+	a.mu.RLock()
+	ctx := a.ctx
+	a.mu.RUnlock()
+	if ctx == nil {
+		return errors.New("窗口尚未就绪")
+	}
+	runtime.BrowserOpenURL(ctx, realcenter.DotNetDownloadURL)
+	return nil
+}
+
 // The following two bindings let the frameless title bar behave like a normal
 // desktop window. The frontend never writes release files directly.
 func (a *App) Minimise() {

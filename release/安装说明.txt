@@ -16,6 +16,9 @@ XFlyUpdater 1.0.0（仅管理 XFS 自有软件）
 当前没有找到软件时，也可以点“稍后设置”，之后在卡片上更改位置。
 位置独立保存到 %LOCALAPPDATA%\XFlyUpdater\config.json。
 保存的位置每次启动都会重新校验；XVoice.exe 不存在时不会被当作已安装。
+启动前会检查 XVoice 实际需要的 .NET 运行时（3.8.17 为 x64 Microsoft.NETCore.App 8.0.0）。
+缺少时软件内会显示“缺少运行环境”，禁用启动并提供微软官方 .NET 8 下载入口；安装后自动重新检查。
+XVoice 需要管理员权限时，启动会显示 Windows UAC 提示。
 
 范围：
 第三方 swift 不在托管范围，已从探测、引导、校验、启动和发布示例中移除。

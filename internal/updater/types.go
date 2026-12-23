@@ -151,14 +151,27 @@ type ProductView struct {
 	Job              *JobView `json:"job,omitempty"`
 }
 
+// EnvironmentCheck is a runtime prerequisite that is not part of the product
+// files themselves, such as the .NET runtime needed before XVoice can start.
+type EnvironmentCheck struct {
+	ID               string `json:"id"`
+	Name             string `json:"name"`
+	Required         string `json:"required"`
+	Installed        bool   `json:"installed"`
+	InstalledVersion string `json:"installedVersion,omitempty"`
+	Detail           string `json:"detail"`
+	DownloadURL      string `json:"downloadUrl,omitempty"`
+}
+
 type Snapshot struct {
-	Products      []ProductView `json:"products"`
-	DataDir       string        `json:"dataDir"`
-	Demo          bool          `json:"demo"`
-	Mode          string        `json:"mode,omitempty"`
-	SetupRequired bool          `json:"setupRequired,omitempty"`
-	Busy          bool          `json:"busy"`
-	UpdatedAt     time.Time     `json:"updatedAt"`
+	Products      []ProductView      `json:"products"`
+	Environment   []EnvironmentCheck `json:"environment,omitempty"`
+	DataDir       string             `json:"dataDir"`
+	Demo          bool               `json:"demo"`
+	Mode          string             `json:"mode,omitempty"`
+	SetupRequired bool               `json:"setupRequired,omitempty"`
+	Busy          bool               `json:"busy"`
+	UpdatedAt     time.Time          `json:"updatedAt"`
 }
 
 type DeltaMeta struct {

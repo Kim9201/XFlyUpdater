@@ -16,6 +16,7 @@
   const setupProducts = $("setupProducts");
   const setupFinish = $("setupFinish");
   const setupLater = $("setupLater");
+  const environmentList = $("environmentList");
 
   let snapshot = null;
   let pollTimer = null;
@@ -298,6 +299,7 @@
     render();
     if (activeJobOf(snapshot)) schedulePoll(70);
     else if ((snapshot.products || []).some((p) => p.running)) schedulePoll(250);
+    else if ((snapshot.environment || []).some((check) => !check.installed)) schedulePoll(1500);
     else clearTimeout(pollTimer);
   }
 
@@ -345,7 +347,7 @@
       '<button class="launch-button setup-choose" type="button" data-locate="' + esc(product.id) + '"' + (choosing || active ? " disabled" : "") + ">" + (located ? "更改位置" : "选择已有安装") + "</button></div></div>";
   }
 
-  function realCard(product) {
+  function realCard(product, missingEnvironment) {
     const located = product.status === "installed";
     const icon = ICONS[product.kind] || ICONS.info;
     const job = located ? null : product.job;
@@ -355,7 +357,9 @@
     if (product.running) {
       action = '<button class="launch-button is-running" type="button" disabled><span class="spinner badge-spinner" aria-hidden="true"></span>运行中</button>';
     } else if (located) {
-      action = '<button class="launch-button" type="button" data-launch="' + esc(product.id) + '"' + (choosing ? " disabled" : "") + ">启动</button>";
+      action = missingEnvironment
+        ? '<button class="launch-button" type="button" disabled title="请先安装缺少的 .NET 运行时">缺少 .NET 8</button>'
+        : '<button class="launch-button" type="button" data-launch="' + esc(product.id) + '"' + (choosing ? " disabled" : "") + ">启动</button>";
     } else if (active) {
       action = '<button class="update-button locate-button" type="button" disabled><span class="spinner badge-spinner" aria-hidden="true"></span>' + (job.state === "downloading" ? "下载中" : job.state === "verifying" ? "校验中" : "安装中") + "</button>";
     } else {
@@ -388,12 +392,22 @@
   function renderReal() {
     const products = snapshot.products || [];
     statusExtra.textContent = "";
+    const environment = snapshot.environment || [];
+    const missingEnvironment = environment.filter((check) => !check.installed);
+    environmentList.hidden = missingEnvironment.length === 0;
+    environmentList.innerHTML = missingEnvironment.map((check) =>
+      '<div class="environment-card"><span class="environment-icon" aria-hidden="true">!</span>' +
+      '<div class="environment-info"><div class="environment-title">缺少运行环境：' + esc(check.name) + "</div>" +
+      '<div class="environment-detail">' + esc(check.detail) + "</div></div>" +
+      '<button class="environment-action" type="button" data-install-dotnet>获取 .NET 8</button></div>'
+    ).join("");
     const located = products.filter((p) => p.status === "installed").length;
     const setup = Boolean(snapshot.setupRequired);
     const activeJob = activeJobOf(snapshot);
     const activeInstall = products.some((p) => p.job && ACTIVE.has(p.job.state));
     const viewKey = JSON.stringify({
       setup, checking, choosing,
+      environment: environment.map((check) => [check.id, check.installed, check.installedVersion || ""]),
       products: products.map((p) => [p.id, p.status, p.running, p.installedVersion, p.path || "", p.job ? p.job.state : "", p.job ? p.job.stage : "", p.job ? p.job.message : ""]),
     });
     const rebuild = viewKey !== realRenderKey;
@@ -407,7 +421,7 @@
     if (rebuild) {
       realRenderKey = viewKey;
       if (setup) setupProducts.innerHTML = products.map(setupRow).join("");
-      else productList.innerHTML = products.map(realCard).join("");
+      else productList.innerHTML = products.map((p) => realCard(p, missingEnvironment.length > 0)).join("");
     }
     if (setup) {
       setupFinish.disabled = choosing || checking || activeInstall;
@@ -540,7 +554,21 @@
     }
   }
 
+  async function openDotNetDownload(button) {
+    if (button) button.disabled = true;
+    try {
+      await window.go.main.App.OpenDotNetDownload();
+    } catch (err) {
+      toast(errorMessage(err));
+      if (button) button.disabled = false;
+    }
+  }
+
   function bindEvents() {
+    environmentList.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-install-dotnet]");
+      if (button && !button.disabled) openDotNetDownload(button);
+    });
     productList.addEventListener("click", (event) => {
       const download = event.target.closest("[data-download]");
       if (download && !download.disabled) {

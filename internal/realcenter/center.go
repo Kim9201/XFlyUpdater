@@ -63,14 +63,15 @@ type Config struct {
 }
 
 type Center struct {
-	mu      sync.Mutex
-	base    string
-	cfgPath string
-	cfg     Config
-	running map[string]int
-	job     *updater.JobView
-	source  InstallSource
-	client  *http.Client
+	mu          sync.Mutex
+	base        string
+	cfgPath     string
+	cfg         Config
+	running     map[string]int
+	job         *updater.JobView
+	source      InstallSource
+	client      *http.Client
+	environment []updater.EnvironmentCheck
 }
 
 func DefaultBase() string {
@@ -101,6 +102,7 @@ func New(base string) (*Center, error) {
 		return nil, fmt.Errorf("读取安装位置配置失败: %w", err)
 	}
 	c.detectMissingLocked()
+	c.refreshEnvironmentLocked()
 	return c, nil
 }
 
@@ -197,6 +199,7 @@ func (c *Center) Refresh() {
 		c.cfg.Products[id] = next
 	}
 	c.detectMissingLocked()
+	c.refreshEnvironmentLocked()
 }
 
 func samePath(a, b string) bool {
@@ -248,7 +251,11 @@ func (c *Center) CompleteSetup() error {
 func (c *Center) Snapshot() updater.Snapshot {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.needsEnvironmentCheckLocked() {
+		c.refreshEnvironmentLocked()
+	}
 	s := updater.Snapshot{Mode: Mode, DataDir: c.base, SetupRequired: !c.cfg.Completed}
+	s.Environment = append([]updater.EnvironmentCheck(nil), c.environment...)
 	for _, d := range Definitions {
 		v := updater.ProductView{ID: d.ID, Name: d.Name, Summary: d.Summary, Kind: d.Kind, Status: "missing", InstalledVersion: "未找到"}
 		if loc, ok := c.cfg.Products[d.ID]; ok {
@@ -292,6 +299,12 @@ func (c *Center) Launch(productID string) error {
 	checked, err := Resolve(productID, loc.InstallDir)
 	if err != nil || !samePath(checked.Executable, loc.Executable) {
 		return errors.New("安装目录里的启动程序已不存在，请重新选择位置")
+	}
+	c.refreshEnvironmentLocked()
+	for _, check := range c.environment {
+		if !check.Installed {
+			return fmt.Errorf("启动前检查未通过：缺少 %s（需要 %s），请先安装并重新扫描", check.Name, check.Required)
+		}
 	}
 	pid, wait, err := startApplication(checked.Executable, checked.InstallDir)
 	if err != nil {
