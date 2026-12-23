@@ -22,6 +22,7 @@
   let toastTimer = null;
   let checking = false;
   let choosing = false;
+  let realRenderKey = "";
 
   const ACTIVE = new Set(["queued", "downloading", "verifying", "staging", "health_check"]);
   const TERMINAL = new Set(["success", "failed", "rolled_back"]);
@@ -386,10 +387,16 @@
 
   function renderReal() {
     const products = snapshot.products || [];
+    statusExtra.textContent = "";
     const located = products.filter((p) => p.status === "installed").length;
     const setup = Boolean(snapshot.setupRequired);
     const activeJob = activeJobOf(snapshot);
     const activeInstall = products.some((p) => p.job && ACTIVE.has(p.job.state));
+    const viewKey = JSON.stringify({
+      setup, checking, choosing,
+      products: products.map((p) => [p.id, p.status, p.running, p.installedVersion, p.path || "", p.job ? p.job.state : "", p.job ? p.job.stage : "", p.job ? p.job.message : ""]),
+    });
+    const rebuild = viewKey !== realRenderKey;
     document.querySelector(".footer").hidden = true;
     setupView.hidden = !setup;
     productList.hidden = setup;
@@ -397,12 +404,14 @@
     summaryText.textContent = checking ? "正在扫描…" : (located ? located + " / " + products.length + " 个已定位" : "尚未定位软件");
     checkBtn.classList.toggle("refreshing", checking);
     checkBtn.disabled = checking || choosing || activeInstall;
+    if (rebuild) {
+      realRenderKey = viewKey;
+      if (setup) setupProducts.innerHTML = products.map(setupRow).join("");
+      else productList.innerHTML = products.map(realCard).join("");
+    }
     if (setup) {
-      setupProducts.innerHTML = products.map(setupRow).join("");
       setupFinish.disabled = choosing || checking || activeInstall;
       setupLater.disabled = choosing || checking || activeInstall;
-    } else {
-      productList.innerHTML = products.map(realCard).join("");
     }
     if (activeJob) {
       const job = activeJob.job;
@@ -411,6 +420,20 @@
       statusStrip.classList.add("is-active");
       statusIcon.classList.add("is-hidden");
       const pct = Math.max(0, Math.min(100, Math.round(Number(job.progress || 0) * 100)));
+      // Patch live progress in-place. Replacing innerHTML every poll would
+      // recreate the spinner node and restart its CSS animation, making the
+      // indicator look frozen while the background work is still progressing.
+      const fill = productList.querySelector(".real-product .progress-fill");
+      if (fill) {
+        fill.style.width = pct + "%";
+        fill.parentElement.setAttribute("aria-valuenow", String(pct));
+      }
+      const progressLabel = productList.querySelector(".real-product .progress-label");
+      if (progressLabel) progressLabel.textContent = job.state === "downloading" ? pct + "%" : (job.stage || "处理中");
+      if (job.state === "downloading") {
+        const bytesLabel = productList.querySelector(".real-product .meta-saving");
+        if (bytesLabel) bytesLabel.textContent = formatBytes(job.bytesDone || 0) + " / " + formatBytes(job.bytesTotal || 0);
+      }
       statusText.textContent = job.message || job.stage || "正在安装 XVoice";
       statusExtra.textContent = job.state === "downloading" ? pct + "%" : (job.stage || "");
       return;

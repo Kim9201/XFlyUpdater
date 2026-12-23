@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -294,15 +293,13 @@ func (c *Center) Launch(productID string) error {
 	if err != nil || !samePath(checked.Executable, loc.Executable) {
 		return errors.New("安装目录里的启动程序已不存在，请重新选择位置")
 	}
-	cmd := exec.Command(checked.Executable)
-	cmd.Dir = checked.InstallDir
-	if err := cmd.Start(); err != nil {
+	pid, wait, err := startApplication(checked.Executable, checked.InstallDir)
+	if err != nil {
 		return fmt.Errorf("启动失败: %w", err)
 	}
-	pid := cmd.Process.Pid
 	c.running[productID] = pid
 	go func() {
-		_ = cmd.Wait()
+		wait()
 		c.mu.Lock()
 		if c.running[productID] == pid {
 			delete(c.running, productID)

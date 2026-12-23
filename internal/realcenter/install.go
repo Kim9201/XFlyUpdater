@@ -177,7 +177,7 @@ func (c *Center) runInstall(target string) {
 	}
 	c.job.State = updater.JobSuccess
 	c.job.Stage = "安装完成"
-	c.job.Message = "XVoice " + source.Version + " 安装完成"
+	c.job.Message = "已安装，版本 " + source.Version
 	c.job.Progress = 1
 	c.job.FinishedAt = time.Now().UTC()
 }
